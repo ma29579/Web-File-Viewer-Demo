@@ -107,6 +107,9 @@
             <div class="page-surface">
               <canvas [attr.data-canvas-page]="slot.pageNumber" class="pdf-canvas"></canvas>
               @if (slot.viewport; as vp) {
+                @if (slot.page; as page) {
+                  <div class="pdf-text-layer" [pdfTextPage]="page" [viewport]="vp"></div>
+                }
                 <svg class="annotation-layer" [class.placing]="annotations.tool()" [attr.viewBox]="'0 0 ' + vp.width + ' ' + vp.height" preserveAspectRatio="none" aria-label="Annotationen auf der PDF-Seite" (click)="annotations.place($event, slot.pageNumber - 1, vp)">
                   <defs>
                     <marker [attr.id]="'tip-' + media().id + '-' + slot.pageNumber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#b42318" /></marker>

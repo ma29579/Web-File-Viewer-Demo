@@ -14,10 +14,12 @@ import {
 } from '@angular/core';
 import { MediaObject } from '../../core/models/media.model';
 import { MediaApiService } from '../../core/services/media-api.service';
-import type { PageViewport, PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist';
+import type { PageViewport, PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
+import { PdfTextLayerDirective } from './pdf-text-layer.directive';
 import { PdfAnnotations } from './pdf-annotations';
 
 interface PageSlot {
+  page?: PDFPageProxy;
   viewport?: PageViewport;
   pageNumber: number;
   rendered: boolean;
@@ -29,6 +31,7 @@ interface PageSlot {
 @Component({
   selector: 'app-pdf-viewer',
   standalone: true,
+  imports: [PdfTextLayerDirective],
   providers: [PdfAnnotations],
   templateUrl: './pdf-viewer.component.html',
   styleUrl: './pdf-viewer.component.scss'
@@ -327,6 +330,7 @@ export class PdfViewerComponent implements OnDestroy {
 
       if (seq === this.loadSequence) {
         this.updateSlot(pageNumber, {
+          page,
           viewport: cssViewport,
           rendered: true,
           rendering: false,

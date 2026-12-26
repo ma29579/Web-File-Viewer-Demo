@@ -1,3 +1,32 @@
+// PDF.js creates these text runs outside Angular's scoped component styles.
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  transform-origin: 0 0;
+  --scale-round-x: .01px;
+  --scale-round-y: .01px;
+
+  &[data-main-rotation='90'] { transform: rotate(90deg) translateY(-100%); }
+  &[data-main-rotation='180'] { transform: rotate(180deg) translate(-100%, -100%); }
+  &[data-main-rotation='270'] { transform: rotate(270deg) translateX(-100%); }
+
+  span, br {
+    position: absolute;
+    color: transparent;
+    white-space: pre;
+    cursor: text;
+    user-select: text;
+    transform-origin: 0 0;
+    font-size: calc(var(--total-scale-factor) * var(--min-font-size) * var(--font-height));
+    transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+    &::selection { background: rgb(0 155 49 / 32%); color: transparent; }
+  }
+}
+
 :root {
   --accent: #009B31;
   --accent-strong: color-mix(in srgb, var(--accent) 72%, black);
