@@ -1,0 +1,11 @@
+spring:
+  datasource:
+    url: jdbc:h2:file:./.local-data/h2/fileviewer;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+
+app:
+  storage:
+    provider: local
+    local-directory: ./.local-data/object-storage

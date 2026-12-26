@@ -1,0 +1,346 @@
+<div class="workspace-root">
+  <!-- Oberer Anwendungs-Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">FV</div>
+      <div>
+        <h1 class="brand-title">Web-File-Viewer</h1>
+        <span class="brand-subtitle">PDF Multi-View &amp; MP4 Range-Streaming</span>
+      </div>
+    </div>
+
+    <div class="topbar-actions">
+      <!-- Nutzer-Auswahl für kollaborative Kommentare (user-02) -->
+      <div class="user-switcher">
+        <span class="user-label">Nutzer:in:</span>
+        <select
+          class="user-select"
+          [ngModel]="state.currentUser()"
+          (ngModelChange)="selectPresetUser($event)"
+          aria-label="Aktuelle Nutzerin oder aktuellen Nutzer auswählen"
+        >
+          @for (u of state.presetUsers; track u) {
+            <option [value]="u">{{ u }}</option>
+          }
+          @if (!state.presetUsers.includes(state.currentUser())) {
+            <option [value]="state.currentUser()">{{ state.currentUser() }}</option>
+          }
+        </select>
+
+        @if (!editingUser()) {
+          <button
+            type="button"
+            class="subtle-btn"
+            (click)="editingUser.set(true)"
+            title="Eigenen Nutzernamen eingeben"
+          >
+            Name ändern
+          </button>
+        } @else {
+          <input
+            type="text"
+            class="custom-user-input"
+            placeholder="Eigener Name…"
+            [ngModel]="customUserInput()"
+            (ngModelChange)="customUserInput.set($event)"
+            (keydown.enter)="applyCustomUser()"
+          />
+          <button type="button" class="subtle-btn" (click)="applyCustomUser()">OK</button>
+        }
+      </div>
+
+      <button
+        type="button"
+        class="subtle-btn"
+        (click)="showCommentsSidebar.set(!showCommentsSidebar())"
+        [disabled]="!state.activeContextMedia()"
+        [attr.aria-controls]="state.activeContextMedia() ? 'comments-sidebar' : null"
+        [attr.aria-expanded]="showCommentsSidebar() && !!state.activeContextMedia()"
+      >
+        {{ showCommentsSidebar() ? 'Kommentare ausblenden' : 'Kommentare einblenden' }}
+      </button>
+    </div>
+  </header>
+
+  <div class="workspace-body">
+    <!-- Linker Navigationsbereich (user-03 Kriterium 3) -->
+    <nav class="catalog-sidebar" aria-label="Mediennavigation">
+      <div class="sidebar-controls">
+        <input
+          type="search"
+          class="search-input"
+          placeholder="Dokument oder Video suchen…"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+        />
+
+        <div class="filter-pills">
+          <button
+            type="button"
+            class="pill"
+            [class.pill--active]="catalogFilter() === 'ALL'"
+            (click)="catalogFilter.set('ALL')"
+          >
+            Alle ({{ state.mediaItems().length }})
+          </button>
+          <button
+            type="button"
+            class="pill"
+            [class.pill--active]="catalogFilter() === 'DOCUMENT'"
+            (click)="catalogFilter.set('DOCUMENT')"
+          >
+            PDFs ({{ state.documents().length }})
+          </button>
+          <button
+            type="button"
+            class="pill"
+            [class.pill--active]="catalogFilter() === 'VIDEO'"
+            (click)="catalogFilter.set('VIDEO')"
+          >
+            Videos ({{ state.videos().length }})
+          </button>
+        </div>
+      </div>
+
+      <div class="catalog-scroll">
+        @if (loadingCatalog()) {
+          <p class="sidebar-hint">Lade angeforderte Medien…</p>
+        }
+        @if (catalogError()) {
+          <div class="sidebar-error">
+            <p>{{ catalogError() }}</p>
+            <button type="button" class="subtle-btn" (click)="reload.next()">
+              Erneut versuchen
+            </button>
+          </div>
+        }
+        @if (!loadingCatalog()) {
+          @if (filteredDocuments().length > 0) {
+            <div class="catalog-section">
+              <div class="section-heading">
+                <span>Dokumente (PDF)</span>
+                <span class="section-hint">Mehrfachansicht möglich</span>
+              </div>
+
+              @for (doc of filteredDocuments(); track doc.id) {
+                <div
+                  class="catalog-item"
+                  [class.catalog-item--open]="isDocumentOpen(doc.id)"
+                  [class.catalog-item--focused]="
+                    state.mode() === 'DOCUMENTS' && state.activeDocumentId() === doc.id
+                  "
+                >
+                  <button
+                    type="button"
+                    class="catalog-main-btn"
+                    (click)="state.selectDocument(doc.id)"
+                  >
+                    <span class="item-title">{{ doc.title }}</span>
+                    <span class="item-meta">
+                      @if (doc.pageCount) {
+                        <span>{{ doc.pageCount }} Seiten · </span>
+                      }
+                      <span>{{ formatSize(doc.sizeBytes) }}</span>
+                      @if (doc.commentCount > 0) {
+                        <span> · 💬 {{ doc.commentCount }}</span>
+                      }
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="parallel-btn"
+                    [class.parallel-btn--active]="isDocumentRemembered(doc.id)"
+                    (click)="state.toggleDocumentParallel(doc.id)"
+                    [title]="
+                      isDocumentRemembered(doc.id)
+                        ? 'Aus paralleler Ansicht entfernen'
+                        : 'Gleichzeitig neben geöffneten Dokumenten anzeigen'
+                    "
+                  >
+                    {{ isDocumentRemembered(doc.id) ? '✓ Parallel' : '+ Parallel' }}
+                  </button>
+                </div>
+              }
+            </div>
+          }
+
+          @if (filteredVideos().length > 0) {
+            <div class="catalog-section">
+              <div class="section-heading">
+                <span>Videos (MP4)</span>
+                <span class="section-hint">Nur Einzelansicht</span>
+              </div>
+
+              @for (video of filteredVideos(); track video.id) {
+                <div
+                  class="catalog-item catalog-item--video"
+                  [class.catalog-item--focused]="
+                    state.mode() === 'VIDEO' && state.activeVideoId() === video.id
+                  "
+                >
+                  <button
+                    type="button"
+                    class="catalog-main-btn"
+                    (click)="state.openVideoExclusive(video.id)"
+                  >
+                    <span class="item-title">▶ {{ video.title }}</span>
+                    <span class="item-meta">
+                      @if (video.durationSeconds) {
+                        <span>{{ video.durationSeconds }}s · </span>
+                      }
+                      <span>{{ formatSize(video.sizeBytes) }}</span>
+                      @if (video.commentCount > 0) {
+                        <span> · 💬 {{ video.commentCount }}</span>
+                      }
+                    </span>
+                  </button>
+                </div>
+              }
+            </div>
+          }
+        }
+      </div>
+    </nav>
+
+    <!-- Haupt-Anzeigebereich -->
+    <main class="stage-column">
+      <!-- Obere Schnellnavigation zwischen geöffneten Dokumenten (user-03 Kriterium 3) -->
+      @if (state.mode() === 'DOCUMENTS' && state.openDocuments().length > 0) {
+        <div class="open-docs-bar" role="navigation" aria-label="Geöffnete Dokumente">
+          <div class="open-tabs">
+            @for (doc of state.openDocuments(); track doc.id) {
+              <div
+                class="doc-tab"
+                [class.doc-tab--active]="state.activeDocumentId() === doc.id"
+              >
+                <button
+                  type="button"
+                  class="doc-tab-btn"
+                  (click)="state.focusDocument(doc.id)"
+                  [title]="doc.title"
+                >
+                  {{ doc.title }}
+                </button>
+                <button
+                  type="button"
+                  class="doc-tab-close"
+                  (click)="state.closeDocument(doc.id)"
+                  title="Dokument schließen"
+                >
+                  ✕
+                </button>
+              </div>
+            }
+          </div>
+
+          @if (state.openDocuments().length > 1) {
+            <div class="layout-switch">
+              <button
+                type="button"
+                class="layout-btn"
+                [class.layout-btn--active]="state.documentLayout() === 'SPLIT'"
+                (click)="state.setDocumentLayout('SPLIT')"
+              >
+                Nebeneinander ({{ state.openDocuments().length }})
+              </button>
+              <button
+                type="button"
+                class="layout-btn"
+                [class.layout-btn--active]="state.documentLayout() === 'FOCUS'"
+                (click)="state.setDocumentLayout('FOCUS')"
+              >
+                Einzelfokus
+              </button>
+            </div>
+          }
+        </div>
+      } @else if (state.mode() === 'VIDEO') {
+        <div class="open-docs-bar open-docs-bar--video">
+          <span class="video-exclusive-notice">
+            Einzel-Video-Modus aktiv – Videos werden gemäß Vorgabe nicht gleichzeitig mit anderen Objekten angezeigt.
+          </span>
+          @if (state.openDocumentIds().length > 0) {
+            <button
+              type="button"
+              class="return-docs-btn"
+              (click)="state.returnToOpenDocuments()"
+            >
+              ← Zurück zu geöffneten Dokumenten ({{ state.openDocumentIds().length }})
+            </button>
+          }
+        </div>
+      }
+
+      <!-- Viewer-Fläche mit Angular @defer Lazy-Loading (dev-04) -->
+      <div class="stage-canvas">
+        @if (state.mode() === 'DOCUMENTS' && visibleDocumentsInStage().length > 0) {
+          <div
+            class="documents-grid"
+            [class.documents-grid--multi]="visibleDocumentsInStage().length > 1"
+            [style.--doc-cols]="
+              visibleDocumentsInStage().length >= 3 ? 3 : visibleDocumentsInStage().length
+            "
+          >
+            @for (doc of visibleDocumentsInStage(); track doc.id) {
+              @defer (on immediate) {
+                <app-pdf-viewer
+                  [media]="doc"
+                  [isFocused]="state.activeDocumentId() === doc.id"
+                  [showCloseButton]="true"
+                  (focusRequested)="state.focusDocument(doc.id)"
+                  (closeRequested)="state.closeDocument(doc.id)"
+                  (currentPageChange)="state.updateDocumentPage(doc.id, $event)"
+                />
+              } @placeholder {
+                <div class="viewer-placeholder">Initialisiere PDF-Viewer…</div>
+              }
+            }
+          </div>
+        } @else if (state.mode() === 'VIDEO' && state.activeVideo(); as activeVid) {
+          @defer (on immediate) {
+            <app-video-viewer
+              [media]="activeVid"
+              [jumpRequest]="videoJumpTarget()"
+              (timeUpdated)="state.currentVideoSeconds.set($event)"
+            />
+          } @placeholder {
+            <div class="viewer-placeholder">Initialisiere Video-Player…</div>
+          }
+        } @else {
+          <div class="empty-stage">
+            <h2>Kein Dokument oder Video geöffnet</h2>
+            @if (loadingCatalog()) {
+              <p>Die Auswahl wird geladen.</p>
+            } @else if (!state.mediaItems().length) {
+              <p>Öffnen Sie den Viewer über einen Link mit Medienauswahl aus der aufrufenden Anwendung.</p>
+            } @else {
+            <p>
+              Wählen Sie links im Navigationsbereich ein oder mehrere PDF-Dokumente (auch gleichzeitig über „+ Parallel“) oder ein MP4-Video aus.
+            </p>
+            }
+          </div>
+        }
+      </div>
+    </main>
+
+    <!-- Rechtes Kommentar- & Protokoll-Panel (user-02, Lazy via @defer) -->
+    @if (state.activeContextMedia(); as contextMedia) {
+      <div id="comments-sidebar" class="comments-column" [hidden]="!showCommentsSidebar()">
+        @defer (on immediate) {
+          <app-comments-panel
+            [media]="contextMedia"
+            [currentUser]="state.currentUser()"
+            [activePage]="activeDocumentPage()"
+            [activeVideoSeconds]="state.currentVideoSeconds()"
+            (commentCountChange)="state.updateCommentCount(contextMedia.id, $event)"
+            (jumpToVideoTime)="handleVideoJump($event)"
+          />
+        } @placeholder {
+          <div class="viewer-placeholder">Lade Kommentare…</div>
+        }
+      </div>
+    }
+  </div>
+
+</div>

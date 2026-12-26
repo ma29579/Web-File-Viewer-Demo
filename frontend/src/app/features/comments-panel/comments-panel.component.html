@@ -1,0 +1,228 @@
+<aside class="comments-panel">
+  <header class="panel-header">
+    <div class="context-info">
+      <span class="context-eyebrow">Aktives Objekt</span>
+      <h3 class="context-title" [title]="media().title">{{ media().title }}</h3>
+    </div>
+
+    <div class="tab-bar" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        class="tab-btn"
+        [class.tab-btn--active]="activeTab() === 'COMMENTS'"
+        (click)="switchTab('COMMENTS')"
+      >
+        Kommentare ({{ comments().length }})
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="tab-btn"
+        [class.tab-btn--active]="activeTab() === 'AUDIT'"
+        (click)="switchTab('AUDIT')"
+      >
+        Protokoll ({{ auditEntries().length }})
+      </button>
+    </div>
+  </header>
+
+  @if (errorMessage()) {
+    <div class="alert-banner">{{ errorMessage() }}</div>
+  }
+
+  @if (activeTab() === 'COMMENTS') {
+    <div class="comments-body">
+      <form class="composer" (ngSubmit)="submitNewComment()">
+        <div class="composer-meta">
+          <span class="acting-as">Als <strong>{{ currentUser() }}</strong> kommentieren</span>
+          <label class="attach-toggle">
+            <input
+              type="checkbox"
+              [ngModel]="attachPositionRef()"
+              (ngModelChange)="attachPositionRef.set($event)"
+              name="attachRef"
+            />
+            @if (media().mediaType === 'DOCUMENT') {
+              <span>Seite {{ activePage() ?? 1 }} verknüpfen</span>
+            } @else {
+              <span>Zeit {{ formatTimestamp(activeVideoSeconds() ?? 0) }} verknüpfen</span>
+            }
+          </label>
+        </div>
+
+        <textarea
+          rows="3"
+          name="newComment"
+          class="composer-input"
+          placeholder="Information oder Prüfhinweis teilen…"
+          [ngModel]="newCommentText()"
+          (ngModelChange)="newCommentText.set($event)"
+        ></textarea>
+
+        <div class="composer-actions">
+          <button
+            type="submit"
+            class="primary-btn"
+            [disabled]="!newCommentText().trim() || submitting()"
+          >
+            Kommentar speichern
+          </button>
+        </div>
+      </form>
+
+      <div class="comment-list">
+        @if (loading()) {
+          <p class="empty-hint">Lade Kommentare…</p>
+        } @else if (comments().length === 0) {
+          <p class="empty-hint">
+            Noch keine aktiven Kommentare vorhanden. Erstellen Sie den ersten Kommentar oder prüfen Sie das Änderungsprotokoll.
+          </p>
+        } @else {
+          @for (comment of comments(); track comment.id) {
+            <article class="comment-card">
+              <div class="comment-top">
+                <div class="author-row">
+                  <span class="author-avatar">{{ comment.author.slice(0, 1).toUpperCase() }}</span>
+                  <span class="author-name">{{ comment.author }}</span>
+                  @if (comment.edited) {
+                    <span class="edited-badge" title="Dieser Kommentar wurde nachträglich bearbeitet">
+                      bearbeitet
+                    </span>
+                  }
+                </div>
+                <time class="comment-date">{{ comment.updatedAt | date: 'dd.MM.yyyy HH:mm:ss' }}</time>
+              </div>
+
+              @if (comment.pageNumber !== null || comment.videoTimestampSeconds !== null) {
+                <div class="context-chips">
+                  @if (comment.pageNumber !== null) {
+                    <span class="ref-chip">PDF Seite {{ comment.pageNumber }}</span>
+                  }
+                  @if (comment.videoTimestampSeconds !== null) {
+                    <button
+                      type="button"
+                      class="ref-chip ref-chip--clickable"
+                      (click)="jumpToVideoTime.emit(comment.videoTimestampSeconds!)"
+                      title="Zu dieser Videoposition springen"
+                    >
+                      ▶ Bei {{ formatTimestamp(comment.videoTimestampSeconds!) }}
+                    </button>
+                  }
+                </div>
+              }
+
+              @if (editingCommentId() === comment.id) {
+                <div class="edit-box">
+                  <textarea
+                    rows="3"
+                    class="composer-input"
+                    [ngModel]="editingContent()"
+                    (ngModelChange)="editingContent.set($event)"
+                  ></textarea>
+                  <div class="edit-actions">
+                    <span class="edit-actor-hint">Änderung als {{ currentUser() }}</span>
+                    <button type="button" class="ghost-btn" (click)="cancelEdit()">Abbrechen</button>
+                    <button
+                      type="button"
+                      class="primary-btn primary-btn--sm"
+                      [disabled]="!editingContent().trim()"
+                      (click)="saveEdit(comment)"
+                    >
+                      Speichern
+                    </button>
+                  </div>
+                </div>
+              } @else {
+                <p class="comment-content">{{ comment.content }}</p>
+
+                <div class="comment-actions">
+                  <button type="button" class="link-btn" (click)="startEdit(comment)">
+                    Bearbeiten
+                  </button>
+                  <button
+                    type="button"
+                    class="link-btn link-btn--danger"
+                    (click)="removeComment(comment)"
+                  >
+                    Löschen
+                  </button>
+                  <button
+                    type="button"
+                    class="link-btn"
+                    (click)="toggleCommentHistory(comment.id)"
+                  >
+                    {{ expandedHistoryId() === comment.id ? 'Verlauf ausblenden' : 'Verlauf' }}
+                  </button>
+                </div>
+              }
+
+              @if (expandedHistoryId() === comment.id) {
+                <div class="inline-history">
+                  <div class="inline-history-title">Änderungsverlauf dieses Kommentars:</div>
+                  @for (entry of singleCommentAudit()[comment.id] ?? []; track entry.id) {
+                    <div class="mini-audit-item">
+                      <span class="audit-pill" [attr.data-action]="entry.action">
+                        {{ actionLabel(entry.action) }}
+                      </span>
+                      <strong>{{ entry.actor }}</strong>
+                      <span class="mini-audit-time">
+                        ({{ entry.occurredAt | date: 'HH:mm:ss' }})
+                      </span>
+                      @if (entry.action === 'UPDATED') {
+                        <div class="diff-block">
+                          <div class="diff-old">Vorher: {{ entry.previousContent }}</div>
+                          <div class="diff-new">Neu: {{ entry.newContent }}</div>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </article>
+          }
+        }
+      </div>
+    </div>
+  } @else {
+    <div class="audit-body">
+      <p class="audit-intro">
+        Kommentaränderungen und gespeicherte Annotationen zu diesem Objekt, neueste zuerst.
+      </p>
+
+      @if (auditEntries().length === 0) {
+        <p class="empty-hint">Noch keine protokollierten Ereignisse vorhanden.</p>
+      } @else {
+        <div class="audit-timeline">
+          @for (entry of auditEntries(); track entry.action === 'ANNOTATION_SAVED' ? 'annotation:' + entry.annotationId : entry.id) {
+            <div class="audit-card">
+              <div class="audit-card-header">
+                <span class="audit-pill" [attr.data-action]="entry.action">
+                  {{ actionLabel(entry.action) }}
+                </span>
+                <span class="audit-actor">{{ entry.actor }}</span>
+                <time class="audit-time">{{ entry.occurredAt | date: 'dd.MM.yyyy HH:mm:ss' }}</time>
+              </div>
+
+              @if (entry.action === 'ANNOTATION_SAVED') {
+                <p>{{ entry.kind === 'STAMP' ? 'Sticker' : 'Pfeil' }} auf Seite {{ entry.pageNumber }}</p>
+                <div class="audit-comment-ref">Annotations-ID: <code>{{ entry.annotationId }}</code></div>
+              } @else {
+                <div class="audit-comment-ref">Kommentar-ID: <code>{{ entry.commentId.slice(0, 8) }}</code></div>
+              }
+
+              @if (entry.action === 'CREATED') {
+                <div class="diff-new">Erfasst: „{{ entry.newContent }}“</div>
+              } @else if (entry.action === 'UPDATED') {
+                <div class="diff-old">Vorher: „{{ entry.previousContent }}“</div>
+                <div class="diff-new">Nachher: „{{ entry.newContent }}“</div>
+              } @else if (entry.action === 'DELETED') {
+                <div class="diff-old">Gelöschter Inhalt: „{{ entry.previousContent }}“</div>
+              }
+            </div>
+          }
+        </div>
+      }
+    </div>
+  }
+</aside>

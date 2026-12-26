@@ -1,0 +1,145 @@
+<section
+  class="pdf-card"
+  [class.pdf-card--focused]="isFocused()"
+  (click)="focusRequested.emit()"
+>
+  <header class="pdf-toolbar">
+    <div class="pdf-title-group">
+      <span class="doc-badge">PDF</span>
+      <h2 class="pdf-title" [title]="media().title">{{ media().title }}</h2>
+    </div>
+
+    <div class="pdf-controls" (click)="$event.stopPropagation()">
+      @if (firstPageLatencyMs() !== null) {
+        <span
+          class="perf-pill"
+          [class.perf-pill--fast]="firstPageLatencyMs()! < 1000"
+          title="Zeit bis zur Anzeige der ersten Dokumentseite via HTTP-Range-Streaming"
+        >
+          Seite 1 in {{ firstPageLatencyMs() }} ms
+        </span>
+      }
+
+      @if (pages().length > 0 && !errorMessage()) {
+        <span class="lazy-pill" title="Seitenweises Lazy-Loading über IntersectionObserver">
+          Lazy: {{ renderedPageCount() }}/{{ totalPages() }} Seiten
+        </span>
+
+        <div class="page-stepper">
+          <button
+            type="button"
+            class="icon-btn"
+            [disabled]="currentPage() <= 1"
+            (click)="scrollToPage(currentPage() - 1)"
+            aria-label="Vorherige Seite"
+          >
+            ‹
+          </button>
+          <span class="page-indicator">S. {{ currentPage() }} / {{ totalPages() }}</span>
+          <button
+            type="button"
+            class="icon-btn"
+            [disabled]="currentPage() >= totalPages()"
+            (click)="scrollToPage(currentPage() + 1)"
+            aria-label="Nächste Seite"
+          >
+            ›
+          </button>
+        </div>
+      }
+
+      <div class="zoom-controls">
+        <button type="button" class="icon-btn" (click)="zoomOut()" title="Verkleinern">−</button>
+        <button type="button" class="zoom-label" (click)="resetZoom()" title="Zoom zurücksetzen">
+          {{ (zoomScale() * 100).toFixed(0) }}%
+        </button>
+        <button type="button" class="icon-btn" (click)="zoomIn()" title="Vergrößern">+</button>
+      </div>
+
+      @if (showCloseButton()) {
+        <button
+          type="button"
+          class="close-btn"
+          (click)="closeRequested.emit()"
+          title="Dokument aus Ansicht schließen"
+        >
+          ✕
+        </button>
+      }
+    </div>
+  </header>
+
+  <div class="annotation-tools" role="group" aria-label="PDF-Annotationen">
+    <button type="button" [disabled]="!annotations.ready() || annotations.saving() || !!annotations.draft()" [attr.aria-pressed]="annotations.tool() === 'STAMP'" (click)="annotations.select('STAMP')">Sticker: Geprüft</button>
+    <button type="button" [disabled]="!annotations.ready() || annotations.saving() || !!annotations.draft()" [attr.aria-pressed]="annotations.tool() === 'ARROW'" (click)="annotations.select('ARROW')">Pfeil</button>
+    @if (annotations.draft()) {
+      <button type="button" [disabled]="annotations.saving()" (click)="annotations.save()">Annotation speichern</button>
+    }
+    @if (annotations.tool() || annotations.draft()) {
+      <button type="button" [disabled]="annotations.saving()" (click)="annotations.select(null)">Abbrechen</button>
+    }
+    <span role="status">{{ annotations.message() }}</span>
+    @if (!annotations.ready() && annotations.message()) {
+      <button type="button" (click)="annotations.load(media().id)">Erneut laden</button>
+    }
+  </div>
+
+  <div class="pdf-viewport" #scrollContainer (scroll)="onScroll()">
+    @if (loading()) {
+      <div class="pdf-status">
+        <div class="spinner"></div>
+        <p>Streame erste Seite von „{{ media().title }}“…</p>
+      </div>
+    } @else if (errorMessage()) {
+      <div class="pdf-status pdf-status--error">
+        <p>{{ errorMessage() }}</p>
+      </div>
+    } @else {
+      <div class="pages-stack">
+        @for (slot of pages(); track slot.pageNumber) {
+          <div
+            #pageFrame
+            class="page-frame"
+            [attr.data-page]="slot.pageNumber"
+            [style.width.px]="slot.widthPx"
+            [style.min-height.px]="slot.heightPx"
+          >
+            <div class="page-surface">
+              <canvas [attr.data-canvas-page]="slot.pageNumber" class="pdf-canvas"></canvas>
+              @if (slot.viewport; as vp) {
+                <svg class="annotation-layer" [class.placing]="annotations.tool()" [attr.viewBox]="'0 0 ' + vp.width + ' ' + vp.height" preserveAspectRatio="none" aria-label="Annotationen auf der PDF-Seite" (click)="annotations.place($event, slot.pageNumber - 1, vp)">
+                  <defs>
+                    <marker [attr.id]="'tip-' + media().id + '-' + slot.pageNumber" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#b42318" /></marker>
+                  </defs>
+                  <g [attr.transform]="'matrix(' + vp.transform.join(' ') + ')'">
+                    @for (mark of marksByPage().get(slot.pageNumber - 1); track mark.id) {
+                      @if (mark.kind === 'STAMP') {
+                        <g [attr.transform]="'translate(' + mark.start.x + ' ' + mark.end.y + ') scale(1 -1)'">
+                          <rect [attr.width]="mark.end.x - mark.start.x" [attr.height]="mark.end.y - mark.start.y" rx="3" fill="white" stroke="#b42318" stroke-width="2" />
+                          <text x="36" y="16" text-anchor="middle" font-size="12" font-weight="bold" fill="#b42318">GEPRÜFT</text>
+                        </g>
+                      } @else {
+                        <line [attr.x1]="mark.start.x" [attr.y1]="mark.start.y" [attr.x2]="mark.end.x" [attr.y2]="mark.end.y" stroke="#b42318" stroke-width="2" [attr.marker-end]="'url(#tip-' + media().id + '-' + slot.pageNumber + ')'" />
+                      }
+                    }
+                    @if (annotations.arrowStart(); as anchor) {
+                      @if (anchor.page === slot.pageNumber - 1) { <circle [attr.cx]="anchor.point.x" [attr.cy]="anchor.point.y" r="3" fill="#b42318" /> }
+                    }
+                  </g>
+                </svg>
+              }
+            </div>
+            @if (!slot.rendered) {
+              <div class="page-placeholder">
+                <span class="placeholder-label">
+                  Seite {{ slot.pageNumber }} wird beim Scrollen per Lazy-Loading geladen…
+                </span>
+              </div>
+            }
+            <span class="page-corner-tag">Seite {{ slot.pageNumber }}</span>
+          </div>
+        }
+      </div>
+    }
+  </div>
+</section>

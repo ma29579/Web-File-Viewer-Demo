@@ -1,0 +1,51 @@
+:root {
+  --accent: #009B31;
+  --accent-strong: color-mix(in srgb, var(--accent) 72%, black);
+  --accent-hover: color-mix(in srgb, var(--accent) 58%, black);
+  --accent-border: color-mix(in srgb, var(--accent) 42%, white);
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, white);
+  --accent-pale: color-mix(in srgb, var(--accent) 7%, white);
+  --focus-halo: color-mix(in srgb, var(--accent) 20%, transparent);
+  --ink: #10291a;
+  --forest: #193d27;
+  --forest-soft: #30533c;
+  --text-secondary: #405b49;
+  --text-muted: #526e5c;
+  --muted-light: #b0c8b7;
+  --border: #c5d5ca;
+  --surface-muted: #e0eae3;
+  --workspace: #f0f5f1;
+  --surface-soft: #f7faf8;
+  --video-stage: #08110b;
+  accent-color: var(--accent-strong);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    Helvetica,
+    Arial,
+    sans-serif;
+  background: var(--workspace);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}

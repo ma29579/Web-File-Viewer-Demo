@@ -1,0 +1,49 @@
+<section class="video-card">
+  <header class="video-toolbar">
+    <div class="video-title-group">
+      <span class="video-badge">MP4 VIDEO</span>
+      <h2 class="video-title">{{ media().title }}</h2>
+    </div>
+
+    <div class="video-meta">
+      @if (startupLatencyMs() !== null) {
+        <span
+          class="perf-pill"
+          [class.perf-pill--fast]="startupLatencyMs()! < 1000"
+          title="Zeit bis zur Abspielbereitschaft des ersten Video-Segments"
+        >
+          Startbereit in {{ startupLatencyMs() }} ms
+        </span>
+      }
+      <span class="mode-pill">Exklusive Einzelansicht · HTTP Range Streaming</span>
+      <span class="size-pill">{{ formatBytes(media().sizeBytes) }}</span>
+    </div>
+  </header>
+
+  <div class="video-stage">
+    @if (errorMessage()) {
+      <div class="video-error">{{ errorMessage() }}</div>
+    } @else {
+      <video
+        #videoPlayer
+        class="video-player"
+        [src]="streamUrl()"
+        controls
+        autoplay
+        muted
+        playsinline
+        preload="metadata"
+        (loadeddata)="onCanPlay()"
+        (canplay)="onCanPlay()"
+        (timeupdate)="onTimeUpdate($event)"
+        (error)="onVideoError()"
+      ></video>
+    }
+  </div>
+
+  @if (media().description) {
+    <footer class="video-footer">
+      <p>{{ media().description }}</p>
+    </footer>
+  }
+</section>
